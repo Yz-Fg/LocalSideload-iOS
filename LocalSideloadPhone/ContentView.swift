@@ -34,7 +34,7 @@ struct ContentView: View {
             }
             .navigationTitle("选择手机")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button("查看配对码") { showCode = true }
                 }
             }
@@ -115,7 +115,7 @@ struct PairCodeView: View {
             }
             .navigationTitle("进行配对")
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .navigationBarLeading) {
                     Button("关闭") { dismiss() }
                 }
             }
