@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import UIKit
 
 /// 与电脑端 core/pairing.py 完全同一套协议：
 ///   UDP 48913 广播 "LOCALSIDELOAD-WHO" -> INFO <json>
@@ -217,9 +218,10 @@ final class PairService: ObservableObject {
                 var endpoint = ""
                 if case .hostPort(let h, _) = conn.currentEndpoint {
                     switch h {
-                    case .ipv4(let a): endpoint = a.addressString
-                    case .ipv6(let a): endpoint = a.debugDescription
-                    default: break
+                    case .ipv4(let a): endpoint = "\(a)"
+                    case .ipv6(let a): endpoint = "\(a)"
+                    case .name(let n, _): endpoint = n ?? ""
+                    @unknown default: break
                     }
                 }
                 DispatchQueue.main.async {
@@ -242,7 +244,7 @@ final class PairService: ObservableObject {
             completion(false, "请填写对方地址和 6 位配对码")
             return
         }
-        let conn = NWConnection(host: .init(host), port: port, using: .tcp)
+        let conn = NWConnection(host: NWEndpoint.Host(host), port: port, using: .tcp)
         conn.stateUpdateHandler = { [weak self] state in
             guard let self = self else { return }
             if case .ready = state {
