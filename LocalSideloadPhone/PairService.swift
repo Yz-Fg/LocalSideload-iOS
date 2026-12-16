@@ -43,6 +43,7 @@ final class PairService: ObservableObject {
     private let udpPort: NWEndpoint.Port = NWEndpoint.Port(integerLiteral: 48913)
     private let queue = DispatchQueue(label: "localsideload.pair", qos: .userInitiated)
     private var listener: NWListener?
+    private var udpListener: NWListener?
     private var started = false
     private let magic = "LOCALSIDELOAD-WHO"
 
@@ -105,22 +106,57 @@ final class PairService: ObservableObject {
     }
 
     // MARK: - 服务
+    /// 真正打开本机端口：TCP 48912 供别人连接，UDP 48913 应答发现广播。
+    /// 两个 listener 都必须起来，否则电脑端既连不上也扫不到这台手机。
     func start() {
         guard !started else { return }
         started = true
+        // TCP：接收电脑主动发起的 PAIR / WHO / PING
         do {
             let l = try NWListener(using: .tcp, on: port)
             l.newConnectionHandler = { [weak self] conn in self?.handle(conn) }
             l.stateUpdateHandler = { [weak self] state in
                 if case .failed(let e) = state {
-                    DispatchQueue.main.async { self?.status = "服务失败：\(e.localizedDescription)" }
+                    DispatchQueue.main.async { self?.status = "TCP 服务失败：\(e.localizedDescription)" }
                 }
             }
             l.start(queue: queue)
             listener = l
-            DispatchQueue.main.async { self.status = "配对服务已启动" }
         } catch {
-            DispatchQueue.main.async { self.status = "服务启动失败：\(error.localizedDescription)" }
+            DispatchQueue.main.async { self.status = "TCP 服务启动失败：\(error.localizedDescription)" }
+            return
+        }
+        // UDP：电脑端 discover() 会广播 LOCALSIDELOAD-WHO，必须应答 INFO，
+        // 否则电脑「扫描设备」里看不到这台手机，也就无法只凭配对码连过来。
+        do {
+            let u = try NWListener(using: .udp, on: udpPort)
+            u.newConnectionHandler = { [weak self] conn in self?.handleUDP(conn) }
+            u.stateUpdateHandler = { [weak self] state in
+                if case .failed(let e) = state {
+                    DispatchQueue.main.async { self?.status = "UDP 服务失败：\(e.localizedDescription)" }
+                }
+            }
+            u.start(queue: queue)
+            udpListener = u
+        } catch {
+            DispatchQueue.main.async { self.status = "UDP 服务启动失败：\(error.localizedDescription)" }
+            return
+        }
+        DispatchQueue.main.async { self.status = "配对服务已启动（TCP \(self.port) / UDP \(self.udpPort)）" }
+    }
+
+    /// 电脑 UDP 广播问 WHO，回一行 INFO <json>（带本机 host，方便对方直连）。
+    private func handleUDP(_ conn: NWConnection) {
+        conn.start(queue: queue)
+        conn.receive(minimumIncompleteLength: 1, maximumLength: 1024) { [weak self] data, _, _, _ in
+            guard let self = self else { conn.cancel(); return }
+            let text = String(data: data ?? Data(), encoding: .utf8) ?? ""
+            if text.trimmingCharacters(in: .whitespacesAndNewlines) == self.magic {
+                let reply = "INFO " + self.infoJSON()
+                conn.send(content: Data(reply.utf8), completion: .contentProcessed { _ in conn.cancel() })
+            } else {
+                conn.cancel()
+            }
         }
     }
 
@@ -230,6 +266,39 @@ final class PairService: ObservableObject {
         }
     }
 
+    // MARK: - 只凭配对码配对（不用填 IP）
+    /// 先扫描同网段的电脑，再逐个把配对码发过去校验，谁对上就连谁。
+    func pairByCode(_ code: String, completion: @escaping (Bool, String) -> Void) {
+        let pin = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard pin.count == 6 else {
+            completion(false, "请输入 6 位配对码")
+            return
+        }
+        // 复用发现逻辑：等 2.5 秒收集应答，然后对每个地址尝试配对。
+        scan()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in
+            guard let self = self else { return }
+            let hosts = self.discovered.compactMap { $0.host.isEmpty ? nil : $0.host }
+            if hosts.isEmpty {
+                completion(false, "没有发现电脑。请确认电脑已进入「网络模式」，两端在同一 WiFi。")
+                return
+            }
+            self.tryPair(hosts: hosts, code: pin, index: 0, completion: completion)
+        }
+    }
+
+    private func tryPair(hosts: [String], code: String, index: Int,
+                         completion: @escaping (Bool, String) -> Void) {
+        if index >= hosts.count {
+            completion(false, "配对码没有匹配到任何电脑，请核对电脑屏幕上显示的数字。")
+            return
+        }
+        pair(host: hosts[index], code: code) { [weak self] ok, msg in
+            if ok { completion(true, msg) }
+            else { self?.tryPair(hosts: hosts, code: code, index: index + 1, completion: completion) }
+        }
+    }
+
     // MARK: - 主动配对
     func pair(host: String, code: String, completion: @escaping (Bool, String) -> Void) {
         let host = host.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -251,7 +320,8 @@ final class PairService: ObservableObject {
                         if reply.hasPrefix("OK ") {
                             let info = try? JSONDecoder().decode(PairReply.self,
                                 from: Data(String(reply.dropFirst(3)).utf8))
-                            let peer = PeerInfo(id: info?.id ?? host,
+                            // 用对方局域网 IP 作为稳定 id，避免所有电脑都叫 "pc" 而互相覆盖
+                            let peer = PeerInfo(id: host,
                                                 name: info?.name ?? host,
                                                 model: info?.model ?? "",
                                                 ios: info?.ios ?? "", host: host)
