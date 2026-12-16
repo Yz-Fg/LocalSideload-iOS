@@ -159,6 +159,7 @@ final class PairService: ObservableObject {
                 }
             default:
                 reply = "ERR unknown command"
+            }
             conn.send(content: Data((reply + "\n").utf8), completion: .contentProcessed { _ in
                 conn.cancel()
             })
