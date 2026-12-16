@@ -28,6 +28,7 @@ struct PairReply: Codable {
     var model: String
     var ios: String
     var id: String
+    var host: String = ""
 }
 
 final class PairService: ObservableObject {
@@ -216,17 +217,9 @@ final class PairService: ObservableObject {
             let text = String(data: data, encoding: .utf8) ?? ""
             if text.hasPrefix("INFO "),
                let info = try? JSONDecoder().decode(PairReply.self, from: Data(String(text.dropFirst(5)).utf8)) {
-                var endpoint = ""
-                if case .hostPort(let h, _) = conn.currentEndpoint {
-                    switch h {
-                    case .ipv4(let a): endpoint = "\(a)"
-                    case .ipv6(let a): endpoint = "\(a)"
-                    case .name(let n, _): endpoint = n ?? ""
-                    @unknown default: break
-                    }
-                }
+                let endpoint = info.host
                 DispatchQueue.main.async {
-                    if !self.discovered.contains(where: { $0.host == endpoint }) {
+                    if !endpoint.isEmpty, !self.discovered.contains(where: { $0.host == endpoint }) {
                         self.discovered.append(PeerInfo(id: info.id, name: info.name,
                                                         model: info.model, ios: info.ios,
                                                         host: endpoint))
