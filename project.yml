@@ -1,0 +1,27 @@
+name: LocalSideloadPhone
+options:
+  bundleIdPrefix: com.localsideload
+  deploymentTarget:
+    iOS: "16.0"
+  generateEmptyDirectories: true
+targets:
+  LocalSideloadPhone:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: LocalSideloadPhone
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.localsideload.phone
+      PRODUCT_NAME: LocalSideloadPhone
+      DISPLAY_NAME: LocalSideload
+      TARGETED_DEVICE_FAMILY: "1,2"
+      SUPPORTED_PLATFORMS: iphoneos iphonesimulator
+      SWIFT_VERSION: "5.9"
+      CODE_SIGNING_ALLOWED: NO
+      CODE_SIGNING_REQUIRED: NO
+      CODE_SIGN_IDENTITY: ""
+      INFOPLIST_KEY_UILaunchScreen_Generation: YES
+      INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+      INFOPLIST_KEY_NSLocalNetworkUsageDescription: "用于在局域网内与电脑端进行配对码配对"
+      INFOPLIST_KEY_NSBonjourServices: ""
