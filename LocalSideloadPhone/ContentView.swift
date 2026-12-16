@@ -47,7 +47,6 @@ struct PairCodeView: View {
     @EnvironmentObject var pairing: PairService
     @Environment(\.dismiss) var dismiss
     @State private var pin = ""
-    @State private var host = ""
     @State private var message = ""
     @State private var busy = false
 
@@ -66,37 +65,16 @@ struct PairCodeView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
 
-                Section("局域网里发现的电脑") {
-                    Button("扫描设备") { pairing.scan() }
-                    if pairing.discovered.isEmpty {
-                        Text("未发现。可直接在下方填电脑的局域网 IP。")
-                            .font(.caption).foregroundStyle(.secondary)
-                    } else {
-                        ForEach(pairing.discovered) { p in
-                            Button {
-                                host = p.host
-                            } label: {
-                                HStack {
-                                    VStack(alignment: .leading) {
-                                        Text(p.name)
-                                        Text(p.host).font(.caption).foregroundStyle(.secondary)
-                                    }
-                                    if host == p.host { Spacer(); Image(systemName: "checkmark") }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Section("输入电脑的配对码") {
-                    TextField("电脑 IP，例如 192.168.1.20", text: $host)
-                        .textInputAutocapitalization(.never).keyboardType(.decimalPad)
+                Section("输入电脑的配对码（不用填 IP）") {
+                    Text("填好电脑屏幕上的 6 位配对码，点配对即自动扫描同网段电脑并连接。")
+                        .font(.caption).foregroundStyle(.secondary)
                     TextField("6 位配对码", text: $pin)
                         .keyboardType(.numberPad)
                         .font(.system(.title2, design: .monospaced))
                     Button {
                         busy = true
-                        pairing.pair(host: host, code: pin) { ok, msg in
+                        message = ""
+                        pairing.pairByCode(pin) { ok, msg in
                             DispatchQueue.main.async {
                                 busy = false
                                 message = msg
@@ -104,12 +82,27 @@ struct PairCodeView: View {
                             }
                         }
                     } label: {
-                        if busy { ProgressView() } else { Text("配对") }
+                        if busy { ProgressView() } else { Text("用配对码配对") }
                     }
-                    .disabled(busy || host.isEmpty || pin.count != 6)
+                    .disabled(busy || pin.count != 6)
                     if !message.isEmpty {
                         Text(message).font(.caption)
-                            .foregroundColor(message.contains("不正确") || message.contains("连不上") ? .red : .green)
+                            .foregroundColor(message.contains("不正确") || message.contains("没有发现") || message.contains("没有匹配") ? .red : .green)
+                    }
+                }
+
+                Section("局域网里发现的电脑（可选查看）") {
+                    Button("扫描设备") { pairing.scan() }
+                    if pairing.discovered.isEmpty {
+                        Text("未发现。点配对时会自动再扫描一次。")
+                            .font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        ForEach(pairing.discovered) { p in
+                            VStack(alignment: .leading) {
+                                Text(p.name)
+                                Text(p.host).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
                     }
                 }
             }
