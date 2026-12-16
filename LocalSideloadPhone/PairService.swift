@@ -215,7 +215,7 @@ final class PairService: ObservableObject {
             guard let self = self, !complete, let data = data else { return }
             let text = String(data: data, encoding: .utf8) ?? ""
             if text.hasPrefix("INFO "),
-               let info = try? JSONDecoder().decode(PairReply.self, from: Data(text.dropFirst(5))) {
+               let info = try? JSONDecoder().decode(PairReply.self, from: Data(String(text.dropFirst(5)).utf8)) {
                 var endpoint = ""
                 if case .hostPort(let h, _) = conn.currentEndpoint {
                     switch h {
@@ -257,7 +257,7 @@ final class PairService: ObservableObject {
                     self.readLine(conn, buffer: Data()) { reply in
                         if reply.hasPrefix("OK ") {
                             let info = try? JSONDecoder().decode(PairReply.self,
-                                from: Data(reply.dropFirst(3)))
+                                from: Data(String(reply.dropFirst(3)).utf8))
                             let peer = PeerInfo(id: info?.id ?? host,
                                                 name: info?.name ?? host,
                                                 model: info?.model ?? "",
